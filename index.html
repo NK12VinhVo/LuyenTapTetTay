@@ -5,126 +5,152 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Luyện tập Tết Tây 2027</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f0f6fc;color:#19334c;font:16px/1.55 Arial,sans-serif}main{max-width:680px;margin:auto;padding:16px}header{background:#1565c0;color:white;text-align:center;padding:24px 12px;border-radius:14px}h1{font-size:24px;margin:0}header p{margin:8px 0}article{background:white;border:1px solid #c8d9ea;border-radius:12px;padding:18px;margin:16px 0}h2{font-size:20px;margin:0;color:#1565c0}article p{margin:8px 0}.btn{display:block;text-align:center;background:#1565c0;color:white;text-decoration:none;padding:12px;border-radius:8px;font-weight:bold}.btn[hidden]{display:none}.disabled{background:#e6ebf0;color:#64748b;text-align:center;padding:12px;border-radius:8px;font-weight:bold}.disabled[hidden]{display:none}.status{font-weight:bold}.open{color:#16803c}.closed{color:#b91c1c}.waiting{color:#64748b}footer{text-align:center;color:#64748b;font-size:14px}
-
-[hidden]{display:none!important}.admin-panel{background:#fff;border:1px solid #c8d9ea;border-radius:12px;padding:16px;margin:16px 0}.admin-panel summary{cursor:pointer;font-weight:bold;color:#1565c0}.admin-panel label{display:block;margin-top:12px}.admin-panel input{width:100%;padding:12px;border:1px solid #93abc1;border-radius:8px;font:inherit;margin:6px 0 10px}.admin-panel button{background:#1565c0;border:none;color:white;border-radius:8px;padding:10px 16px;font:inherit;font-weight:bold;cursor:pointer}.admin-panel button:disabled{opacity:.55;cursor:wait}.preview{background:#fff3cd;color:#684b00;border:1px solid #e2b54b;margin-top:10px}.admin-message{font-size:14px;color:#64748b}.admin-active{font-weight:bold;color:#166534}
+*{box-sizing:border-box}
+body{margin:0;background:#f0f6fc;color:#19334c;font:16px/1.55 Arial,sans-serif}
+main{max-width:780px;margin:auto;padding:16px}
+header{background:#1565c0;color:white;text-align:center;padding:24px 12px;border-radius:14px}
+h1{font-size:clamp(21px,4.5vw,27px);margin:0}
+header p{margin:8px 0}
+article{background:white;border:1px solid #c8d9ea;border-radius:14px;padding:18px;margin:16px 0}
+h2{font-size:20px;margin:0;color:#1565c0}
+.date{margin:6px 0 12px;font-weight:bold}
+.subjects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.subject{min-width:0;border:1px solid #dce6f1;background:#f8fbff;border-radius:10px;padding:14px;display:flex;flex-direction:column}
+.subject.physics{background:#fffaf2;border-color:#eadcc5}
+h3{font-size:18px;margin:0;color:#1565c0}
+.physics h3{color:#9b500f}
+.meta{margin:5px 0;color:#475569;font-size:14px}
+.btn,.disabled{display:block;text-align:center;padding:11px 8px;border-radius:8px;font-weight:bold;margin-top:auto;text-decoration:none}
+.btn{background:#1565c0;color:white}
+.physics .btn{background:#9b500f}
+.btn:focus-visible{outline:3px solid #111827;outline-offset:3px}
+.disabled{background:#e6ebf0;color:#64748b}
+.btn[hidden],.disabled[hidden]{display:none}
+.status{font-weight:bold;font-size:14px;margin:6px 0 12px}
+.open{color:#16803c}.closed{color:#b91c1c}.waiting{color:#64748b}
+footer{text-align:center;color:#64748b;font-size:14px}
+@media(max-width:480px){main{padding:12px}article{padding:14px}.subjects{grid-template-columns:1fr}}
 </style>
 </head>
-<body><main>
-<header><h1>LUYỆN TẬP TẾT TÂY 2027</h1><p>🎁 Tết Tây nhưng Ta có Quà</p><p>MÔN TOÁN – KHỐI 12</p></header>
+<body>
+<main>
+<header>
+<h1>LUYỆN TẬP TẾT TÂY 2027</h1>
+<p>🎁 Tết Tây nhưng Ta có Quà</p>
+<p>MÔN TOÁN VÀ VẬT LÍ – KHỐI 12</p>
+</header>
 <div id="exams"></div>
-<section class="admin-panel">
-<details id="adminDetails"><summary>🔐 Quản trị viên</summary>
-<form id="adminForm"><label for="adminPassword">Mật khẩu Admin</label><input type="password" id="adminPassword" required autocomplete="current-password" maxlength="200"><button id="adminLogin" type="submit">Đăng nhập</button></form>
-<div id="adminActive" hidden><p class="admin-active">✔ Đã đăng nhập chế độ giáo viên</p><p>Chọn Xem / làm thử để kiểm tra đề không giới hạn ngày.</p><button type="button" id="adminLogout">Đăng xuất</button></div>
-<p id="adminMessage" class="admin-message" role="status"></p>
-</details></section>
 <footer>Chúc các em năm mới học tập thật tốt!</footer>
 </main>
 <script>
-const GAS_URL = "https://script.google.com/macros/s/AKfycbz-3knPbDHgpjziLrxXn8lyX9bSN_XqlhFPX5sr-hLu7lyMJ3oSlL8jd89eS1DvuwRIJA/exec";
-const ADMIN_SESSION_KEY = "luyentaptettay:admin:v1";
-async function adminRequest(action, fields) {
-    var controller = new AbortController();
-    var timeout = setTimeout(function () { controller.abort(); }, 15000);
-    try {
-        var response = await fetch(GAS_URL, {
-            method: 'POST', mode: 'cors', credentials: 'omit',
-            redirect: 'follow', cache: 'no-store',
-            body: new URLSearchParams(Object.assign({action: action}, fields)),
-            signal: controller.signal
-        });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        var data = await response.json();
-        if (typeof data.ok !== 'boolean') throw new Error('Invalid response');
-        return data;
-    } finally { clearTimeout(timeout); }
-}
-let activeToken = '';
-let adminBusy = false;
-let adminVersion = 0;
-function getToken() { try { return sessionStorage.getItem(ADMIN_SESSION_KEY)||''; } catch(e) { return ''; } }
-function clearToken() { try { sessionStorage.removeItem(ADMIN_SESSION_KEY); } catch(e) {} }
-// DANH SÁCH ĐỀ: không cần nhập lại ngày làm bài.
-const exams = [
-  {file:'Bai1.html', title:'Đề luyện tập số 01'},
-  {file:'Bai2.html', title:'Đề luyện tập số 02'}
+// Mỗi ngày gồm 1 đề Toán và 1 đề Vật lí.
+// Ngày làm bài tự đọc từ file Toán tương ứng, không cần nhập lại ở trang chủ.
+// Nếu file Vật lí cũng có lịch, lịch đó phải khớp ngày của đề Toán.
+const days = [
+  {title:'Ngày luyện tập 01', exams:[
+    {file:'Bai1.html', title:'Toán – Đề 01', minutes:90, count:22, subject:'math'},
+    {file:'VatLy01.html', title:'Vật lí – Đề 01', minutes:50, count:28, subject:'physics'}
+  ]},
+  {title:'Ngày luyện tập 02', exams:[
+    {file:'Bai2.html', title:'Toán – Đề 02', minutes:90, count:22, subject:'math'},
+    {file:'VatLy02.html', title:'Vật lí – Đề 02', minutes:50, count:28, subject:'physics'}
+  ]}
 ];
-const dayVN = () => new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+
+const dayVN = () => new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'
+}).format(new Date());
 const formatDate = s => s.split('-').reverse().join('/');
 const root = document.getElementById('exams');
-const cards = exams.map(exam => {
+
+const cards = days.map(day => {
   const card = document.createElement('article');
-  card.innerHTML = '<h2></h2><p class="date">📅 Đang đọc lịch làm bài...</p><p>⏱ 90 phút · 22 câu hỏi</p><p class="status" role="status"></p><a class="btn" hidden>Bắt đầu làm bài</a><div class="disabled">Đang kiểm tra...</div><a class="btn preview" hidden>Xem / làm thử (Admin)</a>';
-  card.querySelector('h2').textContent = exam.title;
-  card.querySelector('a').href = exam.file;
-  card.querySelector('.preview').href = exam.file+'?preview=1';
+  card.innerHTML = '<h2></h2><p class="date">📅 Đang đọc lịch làm bài...</p><div class="subjects"></div>';
+  card.querySelector('h2').textContent = day.title;
+  const subjects = card.querySelector('.subjects');
+  const items = day.exams.map(exam => {
+    const box = document.createElement('section');
+    box.className = 'subject '+exam.subject;
+    box.innerHTML = '<h3></h3><p class="meta"></p><p class="status" role="status">Đang kiểm tra...</p><a class="btn" hidden>Bắt đầu làm bài</a><div class="disabled">Đang kiểm tra...</div>';
+    box.querySelector('h3').textContent = exam.title;
+    box.querySelector('.meta').textContent = '⏱ '+exam.minutes+' phút · '+exam.count+' câu hỏi';
+    box.querySelector('a').href = exam.file;
+    subjects.appendChild(box);
+    return {exam,box,loaded:false,exists:false,config:null};
+  });
   root.appendChild(card);
-  return {exam,card,config:null};
+  return {day,card,items};
 });
+
+function readConfig(html){
+  const enabled = html.match(/\b(?:var|let|const)\s+ENABLE_SCHEDULE\s*=\s*(true|false)\b/);
+  const date = html.match(/\b(?:var|let|const)\s+EXAM_DATE\s*=\s*['"](\d{4}-\d{2}-\d{2})['"]/);
+  if(!enabled || (enabled[1]==='true' && !date))return null;
+  return {enabled:enabled[1]==='true',date:date?date[1]:null};
+}
+function setStatus(item,open,message,label,cls){
+  const status=item.box.querySelector('.status');
+  const link=item.box.querySelector('a');
+  const disabled=item.box.querySelector('.disabled');
+  if(status.textContent!==message)status.textContent=message;
+  status.className='status '+cls;
+  link.hidden=!open;
+  disabled.hidden=open;
+  disabled.textContent=label||'';
+}
 function render(item){
-  const {card,config} = item;
-  const date = card.querySelector('.date'), status = card.querySelector('.status'), link = card.querySelector('a'), disabled = card.querySelector('.disabled');
-  let open = false, message, label, cls;
-  if(!config){date.textContent='📅 Chưa đọc được lịch làm bài';message='Không thể xác định lịch. Vui lòng tải lại trang.';label='Chưa mở đề';cls='waiting';}
-  else if(!config.enabled){date.textContent='📅 Không giới hạn ngày';open=true;message='🟢 Đang mở';cls='open';}
-  else {date.textContent='📅 Ngày làm bài: '+formatDate(config.date);const today=dayVN();if(today<config.date){message='🔒 Chưa đến ngày làm bài';label='Chưa mở đề';cls='waiting';}else if(today>config.date){message='🔴 Đã hết hạn làm bài';label='Đã đóng đề';cls='closed';}else{open=true;message='🟢 Đang mở – Hạn nộp trước 00:00 ngày hôm sau';cls='open';}}
-  status.textContent=message;status.className='status '+cls;link.hidden=!open;disabled.hidden=open;disabled.textContent=label||'';card.querySelector('.preview').hidden=!activeToken;
+  const math = item.items[0];
+  const config = math.config;
+  const date = item.card.querySelector('.date');
+  if(!math.loaded)date.textContent='📅 Đang đọc lịch làm bài...';
+  else if(!config)date.textContent='📅 Chưa đọc được lịch làm bài';
+  else if(!config.enabled)date.textContent='📅 Không giới hạn ngày';
+  else date.textContent='📅 Ngày làm bài: '+formatDate(config.date);
+  item.items.forEach(subject=>{
+    if(!subject.loaded){setStatus(subject,false,'Đang kiểm tra...','Đang kiểm tra','waiting');return;}
+    if(!subject.exists){setStatus(subject,false,'Chưa tải được đề thi.','Chưa có đề','waiting');return;}
+    if(!math.loaded){setStatus(subject,false,'Đang đọc lịch làm bài...','Đang kiểm tra','waiting');return;}
+    if(!config){setStatus(subject,false,'Không thể xác định lịch. Vui lòng tải lại trang.','Chưa mở đề','waiting');return;}
+    // Nếu đề Vật lí có lịch riêng, không mở khi lịch đó không trùng với đề Toán.
+    if(subject!==math && subject.config && subject.config.enabled &&
+       (!config.enabled || subject.config.date!==config.date)){
+      setStatus(subject,false,'Lịch đề Vật lí chưa khớp với đề Toán.','Chưa mở đề','waiting');return;
+    }
+    if(!config.enabled){setStatus(subject,true,'🟢 Đang mở','','open');return;}
+    const today=dayVN();
+    if(today<config.date){setStatus(subject,false,'🔒 Chưa đến ngày làm bài','Chưa mở đề','waiting');}
+    else if(today>config.date){setStatus(subject,false,'🔴 Đã hết hạn làm bài','Đã đóng đề','closed');}
+    else{setStatus(subject,true,'🟢 Đang mở – Hạn nộp trước 00:00 ngày hôm sau','','open');}
+  });
 }
-async function load(item){
+
+async function load(subject){
   try{
-    const url=new URL(item.exam.file,location.href);url.searchParams.set('_v',Date.now());
-    const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
+    const url=new URL(subject.exam.file,location.href);
+    const res=await fetch(url,{cache:'no-cache'});
+    if(!res.ok)throw Error('HTTP '+res.status);
     const html=await res.text();
-    const enabled=html.match(/\b(?:var|let|const)\s+ENABLE_SCHEDULE\s*=\s*(true|false)\b/);
-    const date=html.match(/\b(?:var|let|const)\s+EXAM_DATE\s*=\s*['"](\d{4}-\d{2}-\d{2})['"]/);
-    if(!enabled || (enabled[1]==='true'&&(!date || !Number.isFinite(Date.parse(date[1]+'T00:00:00+07:00')) || new Date(Date.parse(date[1]+'T00:00:00+07:00')+7*3600000).toISOString().slice(0,10)!==date[1])))throw Error('Thiếu hoặc sai cấu hình lịch');
-    item.config={enabled:enabled[1]==='true',date:date?date[1]:null};
-  }catch(err){item.config=null;console.warn(item.exam.file,err);}
-  render(item);
+    subject.exists=true;
+    subject.config=readConfig(html);
+  }catch(err){
+    subject.exists=false;
+    subject.config=null;
+    console.warn(subject.exam.file,err);
+  }finally{
+    subject.loaded=true;
+  }
 }
-function refresh(){return Promise.all(cards.map(load));}
-const adminForm=document.getElementById('adminForm'), adminActive=document.getElementById('adminActive'), adminMessage=document.getElementById('adminMessage'), adminPassword=document.getElementById('adminPassword'), adminLogin=document.getElementById('adminLogin'), adminLogout=document.getElementById('adminLogout');
-function updateAdmin(token,message){
-  activeToken=token||'';
-  adminForm.hidden=!!activeToken;adminActive.hidden=!activeToken;
-  adminMessage.textContent=message||'';
-  if(activeToken)document.getElementById('adminDetails').open=true;
-  cards.forEach(render);
+async function refresh(){
+  await Promise.all(cards.map(async card=>{
+    await Promise.all(card.items.map(load));
+    render(card);
+  }));
 }
-async function validateSession(){
-  const token=getToken(), version=adminVersion;
-  if(!token){if(activeToken)updateAdmin('','Phiên Admin đã kết thúc.');return;}
-  if(adminBusy)return;
-  adminBusy=true;
-  try{
-    const result=await adminRequest('adminCheck',{adminToken:token});
-    if(version!==adminVersion)return;
-    if(result.ok){updateAdmin(token,'');}
-    else{clearToken();updateAdmin('','Phiên Admin đã hết hạn. Vui lòng đăng nhập lại.');}
-  }catch(e){if(version===adminVersion)updateAdmin('','Không xác thực được phiên Admin. Kiểm tra mạng hoặc bản triển khai Apps Script.');}
-  finally{adminBusy=false;}
-}
-adminForm.addEventListener('submit',async e=>{
-  e.preventDefault(); if(adminBusy)return;
-  adminBusy=true; adminVersion++; adminLogin.disabled=true;adminMessage.textContent='Đang xác thực…';
-  try{
-    const result=await adminRequest('adminLogin',{password:adminPassword.value});
-    if(!result.ok || typeof result.token!=='string' || !result.token){updateAdmin('',result.message||'Sai mật khẩu.');return;}
-    sessionStorage.setItem(ADMIN_SESSION_KEY,result.token);updateAdmin(result.token,'Phiên có hiệu lực tối đa 60 phút.');
-  }catch(e){clearToken();updateAdmin('','Đăng nhập chưa thành công. Kiểm tra kết nối và Apps Script đã triển khai phiên bản mới.');}
-  finally{adminPassword.value='';adminLogin.disabled=false;adminBusy=false;}
-});
-adminLogout.addEventListener('click',async()=>{
-  const token=getToken();adminVersion++;clearToken();updateAdmin('','Đã đăng xuất trên thiết bị này.');
-  if(token)try{await adminRequest('adminLogout',{adminToken:token});}catch(e){adminMessage.textContent='Đã xóa phiên trên thiết bị; chưa xác nhận thu hồi phiên trên máy chủ.';}
-});
-validateSession();
-setInterval(validateSession,60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)validateSession();});
-window.addEventListener('pageshow',validateSession);
 refresh();
 setInterval(()=>cards.forEach(render),1000);
+// Kiểm tra lại lịch hàng phút; trình duyệt được phép xác thực bộ nhớ đệm để
+// hạn chế tải lại các file đề Vật lí có dung lượng lớn.
 setInterval(refresh,60000);
 </script>
-</body></html>
+</body>
+</html>
