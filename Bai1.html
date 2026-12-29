@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex">
     <title>Luyện tập 01</title>
     <script>
-        // ===== LỊCH LÀM BÀI (giờ Việt Nam UTC+7) =====
+        // ===== CẤU HÌNH NGÀY LÀM BÀI (giờ Việt Nam UTC+7) =====
         var ENABLE_SCHEDULE = true;
         var EXAM_DATE = "2027-01-01"; // YYYY-MM-DD
         var PHONE_ONLY = true;
@@ -65,6 +65,10 @@
         .start-btn:active { background: #1565c0; }
         .start-btn:disabled { background: #9bbbd6; cursor: not-allowed; }
         #scheduleNote { color: #1565c0; font-size: 14px; font-weight: bold; margin-top: 8px; }
+        #adminBanner { padding: 12px; background: #fff3cd; border: 1px solid #e2b54b; border-radius: 8px; margin: 8px 0; color: #684b00; }
+        #adminBanner a { color: #0d47a1; font-weight: bold; }
+        #previewBlocked { margin: 24px auto; max-width: 500px; padding: 20px; background: #fff; border: 2px solid #b3d4fc; border-radius: 10px; text-align: center; }
+        #previewBlocked a { color: #1565c0; font-weight: bold; }
         .start-err { color: #d32f2f; font-size: 14px; font-weight: bold; margin-top: 8px; min-height: 0; }
         .start-note { font-size: 13px; color: #546e7a; margin-top: 8px; }
         /* Chưa bấm "Bắt đầu": ẩn đề (vẫn giữ bố cục để MathJax / ảnh đo kích thước đúng) và nút Nộp bài */
@@ -340,7 +344,8 @@
         </div>
     </div>
 
-    <div id="app">
+    <div id="previewBlocked" role="status" hidden><p id="previewMessage"></p><a href="index.html">← Về trang chủ</a></div>
+    <div id="app" class="pregate">
         <div class="topbar">
             <div class="trow"><h1>Luyện tập 01</h1><button type="button" class="lockbtn" id="lockBtn" hidden>🔒 Khóa màn hình</button></div>
             <span class="lbadge" id="leaveBadge" hidden></span>
@@ -348,6 +353,7 @@
         <main>
             <div class="info">Môn: <b>Toán học</b> &nbsp;·&nbsp; 22 câu &nbsp;·&nbsp; Thời gian: <b>90 phút</b> &nbsp;·&nbsp; Thang điểm: <b>10</b></div>
             <div class="lrule" id="leaveRule" hidden></div>
+            <div id="adminBanner" hidden><b>CHẾ ĐỘ GIÁO VIÊN</b> – Xem / làm thử đề, không lưu điểm vào Google Sheets, không tính thời gian và số lần rời trang. <a href="index.html">← Về trang chủ</a></div>
             <div class="who">
                 <label for="stName">Họ và tên</label>
                 <input type="text" id="stName" placeholder="Nhập họ và tên…" autocomplete="name" autocapitalize="words">
@@ -694,10 +700,67 @@
 
     </script>
     <script>
-        (function () {
+        (async function () {
             if (!document.documentElement.classList.contains('ok')) return;     // máy tính: không làm gì cả
 
-            var GAS_URL = "https://script.google.com/macros/s/AKfycbwNiOWZZWIJn5fjQa3b2d1lnUBhiIeUSPUk9LupLTrfpQjGUGgqSLpVBwqpgZZ22qUTSw/exec";
+            var GAS_URL = "https://script.google.com/macros/s/AKfycbz-3knPbDHgpjziLrxXn8lyX9bSN_XqlhFPX5sr-hLu7lyMJ3oSlL8jd89eS1DvuwRIJA/exec";
+            var ADMIN_SESSION_KEY = 'luyentaptettay:admin:v1';
+            var ADMIN_PREVIEW = new URLSearchParams(location.search).get('preview') === '1';
+            async function adminRequest(action, fields) {
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 15000);
+    try {
+        var response = await fetch(GAS_URL, {
+            method: 'POST', mode: 'cors', credentials: 'omit',
+            redirect: 'follow', cache: 'no-store',
+            body: new URLSearchParams(Object.assign({action: action}, fields)),
+            signal: controller.signal
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        var data = await response.json();
+        if (typeof data.ok !== 'boolean') throw new Error('Invalid response');
+        return data;
+    } finally { clearTimeout(timeout); }
+}
+            var adminToken = '';
+            var previewExpired = false;
+            function blockPreview(message) {
+                previewExpired = true;
+                document.getElementById('app').hidden = true;
+                document.getElementById('previewBlocked').hidden = false;
+                document.getElementById('previewMessage').textContent = message;
+            }
+            if (ADMIN_PREVIEW) {
+                blockPreview('Đang xác thực phiên giáo viên…');
+                try {
+                    adminToken = sessionStorage.getItem(ADMIN_SESSION_KEY) || '';
+                    if (!adminToken) { blockPreview('Thầy cần đăng nhập Admin ở trang chủ.'); return; }
+                    var auth = await adminRequest('adminCheck', {adminToken: adminToken});
+                    if (!auth.ok) {
+                        sessionStorage.removeItem(ADMIN_SESSION_KEY);
+                        blockPreview('Phiên Admin đã hết hạn. Vui lòng đăng nhập lại.'); return;
+                    }
+                } catch (error) { blockPreview('Không xác thực được phiên Admin. Vui lòng kiểm tra mạng và Apps Script.'); return; }
+                previewExpired = false;
+                document.getElementById('previewBlocked').hidden = true;
+                document.getElementById('app').hidden = false;
+                document.getElementById('adminBanner').hidden = false;
+                var checkingAdmin = false;
+                async function checkPreviewSession() {
+                    if (previewExpired || checkingAdmin) return;
+                    checkingAdmin = true;
+                    try {
+                        var valid = await adminRequest('adminCheck', {adminToken: adminToken});
+                        if (!valid.ok || sessionStorage.getItem(ADMIN_SESSION_KEY) !== adminToken) {
+                            if (sessionStorage.getItem(ADMIN_SESSION_KEY) === adminToken) sessionStorage.removeItem(ADMIN_SESSION_KEY);
+                            blockPreview('Phiên Admin đã kết thúc. Vui lòng đăng nhập lại.');
+                        }
+                    } catch (error) { blockPreview('Mất kết nối xác thực Admin. Vui lòng về trang chủ và thử lại.'); }
+                    finally { checkingAdmin = false; }
+                }
+                setInterval(checkPreviewSession, 60000);
+                document.addEventListener('visibilitychange', function () { if (!document.hidden) checkPreviewSession(); });
+            }
             var KEY = {"P1_Cau_1": "D", "P1_Cau_2": "D", "P1_Cau_3": "D", "P1_Cau_4": "D", "P1_Cau_5": "C", "P1_Cau_6": "D", "P1_Cau_7": "C", "P1_Cau_8": "A", "P1_Cau_9": "B", "P1_Cau_10": "D", "P1_Cau_11": "A", "P1_Cau_12": "A", "P2_Cau_1_a": "Đúng", "P2_Cau_1_b": "Sai", "P2_Cau_1_c": "Sai", "P2_Cau_1_d": "Sai", "P2_Cau_2_a": "Đúng", "P2_Cau_2_b": "Đúng", "P2_Cau_2_c": "Sai", "P2_Cau_2_d": "Sai", "P2_Cau_3_a": "Sai", "P2_Cau_3_b": "Đúng", "P2_Cau_3_c": "Đúng", "P2_Cau_3_d": "Sai", "P2_Cau_4_a": "Đúng", "P2_Cau_4_b": "Đúng", "P2_Cau_4_c": "Sai", "P2_Cau_4_d": "Đúng", "P3_Cau_1": "1,5", "P3_Cau_2": "2043", "P3_Cau_3": "2", "P3_Cau_4": "9,8", "P3_Cau_5": "2,11", "P3_Cau_6": "0,71"};            // {"P1_Cau_1":"B", "P2_Cau_2_a":"Đúng", "P3_Cau_3":"3.5", ...}
             var MAX_TXT = '10';
             var TIME_MIN = (function () { var n = parseInt('90', 10); return isNaN(n) ? 0 : Math.max(0, n); })();   // phút; 0 = không đếm giờ
@@ -706,7 +769,7 @@
                 return isNaN(n) ? 3 : Math.max(0, n);
             })();
             var SHUFFLE = ('true' === 'true');                              // đảo câu hỏi / phương án mỗi lượt làm bài
-            var GUARD = MAX_LEAVES > 0 && PHONE_ONLY === true;                     // bản xem trước trong phần mềm (PHONE_ONLY=false) không bật
+            var GUARD = !ADMIN_PREVIEW && MAX_LEAVES > 0 && PHONE_ONLY === true;                     // bản xem trước trong phần mềm (PHONE_ONLY=false) không bật
             var IS_DESKTOP = (window.EXAM_IS_PHONE === false);                     // đang mở trên máy tính (chỉ xảy ra khi ALLOW_DESKTOP)
             var DESK_GUARD = GUARD && IS_DESKTOP;                                  // khóa cửa sổ làm bài trên máy tính
             var GRACE_MIN = 2;                                                     // phút đầu (kể từ lúc mở đề lần đầu) KHÔNG tính rời trang, để học sinh làm quen
@@ -736,11 +799,12 @@
             // =====================================================================
             function hashStr(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
             var STORE_KEY = 'examstate:v1:' + location.pathname + '|' + document.title + '|' + hashStr(JSON.stringify(KEY) + '|' + TIME_MIN);
-            if (/[?&]reset=1(&|$)/.test(location.search)) { try { localStorage.removeItem(STORE_KEY); } catch (e) {} }
+            if (!ADMIN_PREVIEW && /[?&]reset=1(&|$)/.test(location.search)) { try { localStorage.removeItem(STORE_KEY); } catch (e) {} }
             function loadState() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { return null; } }
-            var state = loadState() || {};
+            var state = ADMIN_PREVIEW ? {} : (loadState() || {});
             function saveState(patch) {
                 for (var k in patch) state[k] = patch[k];
+                if (ADMIN_PREVIEW) return; // dữ liệu xem thử chỉ ở bộ nhớ tạm
                 try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}     // bị chặn lưu (chế độ riêng tư...) thì chạy bằng bộ nhớ tạm
             }
             function newId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)); }
@@ -923,7 +987,7 @@
                 });
                 html += '<div class="rhint">Bấm vào số câu để xem lại câu đó. Câu đúng-sai: mỗi ý đều có dấu ✔ / ✘.</div>';
                 if (SOL_ON) html += '<button type="button" class="sol-view-btn" id="solBtn">📖 Xem đáp án và lời giải (cần mật khẩu của giáo viên)</button>';
-                if (RETAKE) html += '<button type="button" class="retake-btn" id="retakeBtn">🔁 Làm lại bài (cần mật khẩu của giáo viên)</button>';
+                if (RETAKE || ADMIN_PREVIEW) html += '<button type="button" class="retake-btn" id="retakeBtn">' + (ADMIN_PREVIEW ? '🔁 Làm thử lại' : '🔁 Làm lại bài (cần mật khẩu của giáo viên)') + '</button>';
                 var box = $('#result');
                 box.innerHTML = html;
                 box.classList.add('open');
@@ -983,6 +1047,7 @@
 
             var rtFails = 0, rtLockUntil = 0, rtBusy = false;
             function openRetake() {
+                if (ADMIN_PREVIEW) { if (!previewExpired) location.reload(); return; }
                 if (GAS_URL && !state.sent) {                              // kết quả lần trước chưa lên được Google Sheet: không được xóa
                     toast('Kết quả lần làm trước chưa gửi xong cho giáo viên. Hãy bật mạng và chờ gửi xong rồi làm lại.');
                     retryPending();
@@ -1020,6 +1085,8 @@
                 }, function () { rtBusy = false; $('#rtErr').textContent = 'Không kiểm tra được mật khẩu, thử lại.'; });
             }
             function doRetake() {
+                if (ADMIN_PREVIEW) { if (!previewExpired) location.reload(); return; }
+                if (!scheduleAllowed()) { $('#rtErr').textContent = 'Đã ngoài ngày làm bài.'; return; }
                 var f = state.form || collect();
                 var next = { attemptId: newId(), attempts: (state.attempts || 1) + 1,
                              form: { name: f.name || '', cls: f.cls || '', a: {} } };
@@ -1045,10 +1112,12 @@
             var sending = false;
             function refreshSendMsg() {
                 if (!state.submitted) return;
+                if (ADMIN_PREVIEW) { setSend("✔ Đã chấm bài thử – không gửi điểm về Google Sheets.", "ok"); return; }
                 if (state.sent) setSend(GAS_URL ? '✔ Đã nộp bài và gửi điểm cho giáo viên.' : 'Đã chấm xong (đề chưa cấu hình nơi nhận kết quả).', 'ok');
                 else setSend('Đã chấm xong, đang gửi kết quả cho giáo viên…', '');
             }
             function sendPayload() {
+                if (ADMIN_PREVIEW) { saveState({ sent: true }); refreshSendMsg(); return; }
                 if (!GAS_URL) { saveState({ sent: true }); refreshSendMsg(); return; }
                 if (sending) return;
                 sending = true;
@@ -1335,7 +1404,7 @@
             function fmtTime(s) { var m = Math.floor(s / 60), r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }
             function showEnded() {
                 clearInterval(tmr);
-                if (TIME_MIN <= 0) return;
+                if (ADMIN_PREVIEW || TIME_MIN <= 0) return;
                 timerEl.hidden = false;
                 timerEl.className = 'btimer end';
                 timerEl.textContent = '✔ Đã nộp bài';
@@ -1355,11 +1424,12 @@
                 timerEl.classList.toggle('low', remain <= 300);
             }
             function startTimer() {
-                if (TIME_MIN <= 0) return;
+                if (ADMIN_PREVIEW || TIME_MIN <= 0) return;
                 if (PHONE_ONLY === true && state.endTime) endTime = state.endTime;
                 else { endTime = Date.now() + TIME_MIN * 60000; if (PHONE_ONLY === true) saveState({ endTime: endTime }); }
                 if (ENABLE_SCHEDULE && scheduleValid) { endTime = Math.min(endTime, scheduleEnd); if (PHONE_ONLY === true) saveState({ endTime: endTime }); }
                 timerEl.hidden = false;
+                if (endTime <= Date.now()) { tick(); return; }
                 tick();
                 tmr = setInterval(tick, 500);
                 document.addEventListener('visibilitychange', tick);
@@ -1368,7 +1438,7 @@
             // reason: 'leave' = nộp tự động vì rời trang quá hạn mức; 'time' = nộp tự động vì hết giờ
             //         (cả hai bỏ qua bước kiểm tra họ tên / lớp / câu chưa làm)
             function submit(reason) {
-                if (done) return;
+                if (done || (ADMIN_PREVIEW && previewExpired)) return;
                 var auto = (reason === 'leave' || reason === 'time');
                 var nameEl = $('#stName'), clsEl = $('#stClass');
                 var name = nameEl.value.trim(), cls = clsEl.value.trim();
@@ -1486,6 +1556,7 @@
             var scheduleEnd = scheduleStart + 86400000;
             var scheduleValid = /^\d{4}-\d{2}-\d{2}$/.test(EXAM_DATE) && Number.isFinite(scheduleStart) && new Date(scheduleStart + 7*3600000).toISOString().slice(0,10) === EXAM_DATE;
             function scheduleAllowed() {
+                if (ADMIN_PREVIEW) return !previewExpired;
                 return !ENABLE_SCHEDULE || (scheduleValid && Date.now() >= scheduleStart && Date.now() < scheduleEnd);
             }
             function updateSchedule() {
@@ -1493,10 +1564,10 @@
                 if (btn.hidden) { note.hidden = true; return; }
                 var allowed = scheduleAllowed();
                 btn.disabled = !allowed;
-                note.hidden = !ENABLE_SCHEDULE;
+                note.hidden = ADMIN_PREVIEW || !ENABLE_SCHEDULE;
                 var dateLabel = EXAM_DATE.split('-').reverse().join('/');
                 note.textContent = !scheduleValid ? 'Ngày làm bài chưa được cấu hình đúng.' : Date.now() < scheduleStart ? 'Chưa đến ngày làm bài: ' + dateLabel + '.' : Date.now() >= scheduleEnd ? 'Đã hết hạn làm bài: ' + dateLabel + '.' : 'Ngày làm bài: ' + dateLabel + ' (giờ Việt Nam). Hạn nộp: trước 00:00 ngày hôm sau.';
-                btn.textContent = allowed ? '▶ Bắt đầu làm bài' : (scheduleValid && Date.now() >= scheduleEnd ? '🔒 Đã hết hạn' : '🔒 Chưa mở đề');
+                btn.textContent = ADMIN_PREVIEW ? '▶ Xem / làm thử đề' : allowed ? '▶ Bắt đầu làm bài' : (scheduleValid && Date.now() >= scheduleEnd ? '🔒 Đã hết hạn' : '🔒 Chưa mở đề');
             }
             function openGate(show) {
                 var app = $('#app');
@@ -1539,13 +1610,21 @@
             // ---- mở lại trang ----
             applyShuffle();                                             // phải chạy trước restore() và đồng hồ
             restore(state.form);
-            if (state.submitted) {
+            if (ADMIN_PREVIEW) {
+                $('#stName').value = 'Giáo viên';
+                $('#stClass').value = 'ADMIN';
+                $('#startNote').textContent = 'Bấm Xem / làm thử đề. Kết quả chỉ hiện trên màn hình này.';
+                $('#submitBtn').textContent = 'Chấm bài thử';
+                openGate(true);
+            } else if (ENABLE_SCHEDULE && (!scheduleValid || Date.now() < scheduleStart)) {
+                openGate(true);
+            } else if (state.submitted) {
                 done = true;
                 lockForm();
                 showGrade(grade());
                 showEnded();
                 retryPending();
-            } else if ((!ENABLE_SCHEDULE || (scheduleValid && Date.now() >= scheduleStart)) && (state.started || (state.endTime && PHONE_ONLY === true))) {
+            } else if (state.started || (state.endTime && PHONE_ONLY === true)) {
                 // đã bấm "Bắt đầu" trước đó (hoặc trạng thái cũ đã có đồng hồ): vào thẳng bài, không hỏi lại
                 if (!state.startedAt) saveState({ startedAt: Date.now() });
                 openGate(false);
