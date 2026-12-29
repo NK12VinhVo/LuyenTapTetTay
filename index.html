@@ -5,12 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Luyện tập Tết Tây 2027</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f0f6fc;color:#19334c;font:16px/1.55 Arial,sans-serif}main{max-width:680px;margin:24px auto;padding:16px}header{background:#1565c0;color:white;border-radius:14px;padding:24px 16px;text-align:center}h1{font-size:clamp(22px,5vw,30px);margin:0 0 8px}header p{margin:5px 0}article{background:white;border:1px solid #b3d4fc;border-radius:12px;padding:20px;margin-top:16px}h2{font-size:21px;margin:0 0 10px;color:#1565c0}article p{margin:6px 0}a{display:block;background:#1565c0;color:white;text-align:center;padding:12px;border-radius:8px;text-decoration:none;font-weight:bold;margin-top:14px}a:hover{background:#0d47a1}a:focus-visible{outline:3px solid #19334c;outline-offset:3px}footer{text-align:center;color:#546e7a;margin:20px 0;font-size:14px}
+*{box-sizing:border-box}body{margin:0;background:#f0f6fc;color:#19334c;font:16px/1.55 Arial,sans-serif}main{max-width:680px;margin:auto;padding:16px}header{background:#1565c0;color:white;text-align:center;padding:24px 12px;border-radius:14px}h1{font-size:24px;margin:0}header p{margin:8px 0}article{background:white;border:1px solid #c8d9ea;border-radius:12px;padding:18px;margin:16px 0}h2{font-size:20px;margin:0;color:#1565c0}article p{margin:8px 0}.btn{display:block;text-align:center;background:#1565c0;color:white;text-decoration:none;padding:12px;border-radius:8px;font-weight:bold}.btn[hidden]{display:none}.disabled{background:#e6ebf0;color:#64748b;text-align:center;padding:12px;border-radius:8px;font-weight:bold}.disabled[hidden]{display:none}.status{font-weight:bold}.open{color:#16803c}.closed{color:#b91c1c}.waiting{color:#64748b}footer{text-align:center;color:#64748b;font-size:14px}
 </style>
 </head>
 <body><main>
 <header><h1>LUYỆN TẬP TẾT TÂY 2027</h1><p>🎁 Tết Tây nhưng Ta có Quà</p><p>MÔN TOÁN – KHỐI 12</p></header>
-<article><h2>Đề luyện tập số 01</h2><p>📅 Ngày làm bài: 01/01/2027</p><p>⏱ 90 phút · 22 câu hỏi</p><a href="Bai1.html">Mở đề số 01 →</a></article>
-<article><h2>Đề luyện tập số 02</h2><p>📅 Ngày làm bài: 02/01/2027</p><p>⏱ 90 phút · 22 câu hỏi</p><a href="Bai2.html">Mở đề số 02 →</a></article>
+<div id="exams"></div>
 <footer>Chúc các em năm mới học tập thật tốt!</footer>
-</main></body></html>
+</main>
+<script>
+// DANH SÁCH ĐỀ: không cần nhập lại ngày làm bài.
+const exams = [
+  {file:'Bai1.html', title:'Đề luyện tập số 01'},
+  {file:'Bai2.html', title:'Đề luyện tập số 02'}
+];
+const dayVN = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const formatDate = s => s.split('-').reverse().join('/');
+const root = document.getElementById('exams');
+const cards = exams.map(exam => {
+  const card = document.createElement('article');
+  card.innerHTML = '<h2></h2><p class="date">📅 Đang đọc lịch làm bài...</p><p>⏱ 90 phút · 22 câu hỏi</p><p class="status" role="status"></p><a class="btn" hidden>Bắt đầu làm bài</a><div class="disabled">Đang kiểm tra...</div>';
+  card.querySelector('h2').textContent = exam.title;
+  card.querySelector('a').href = exam.file;
+  root.appendChild(card);
+  return {exam,card,config:null};
+});
+function render(item){
+  const {card,config} = item;
+  const date = card.querySelector('.date'), status = card.querySelector('.status'), link = card.querySelector('a'), disabled = card.querySelector('.disabled');
+  let open = false, message, label, cls;
+  if(!config){date.textContent='📅 Chưa đọc được lịch làm bài';message='Không thể xác định lịch. Vui lòng tải lại trang.';label='Chưa mở đề';cls='waiting';}
+  else if(!config.enabled){date.textContent='📅 Không giới hạn ngày';open=true;message='🟢 Đang mở';cls='open';}
+  else {date.textContent='📅 Ngày làm bài: '+formatDate(config.date);const today=dayVN();if(today<config.date){message='🔒 Chưa đến ngày làm bài';label='Chưa mở đề';cls='waiting';}else if(today>config.date){message='🔴 Đã hết hạn làm bài';label='Đã đóng đề';cls='closed';}else{open=true;message='🟢 Đang mở – Hạn nộp trước 00:00 ngày hôm sau';cls='open';}}
+  status.textContent=message;status.className='status '+cls;link.hidden=!open;disabled.hidden=open;disabled.textContent=label||'';
+}
+async function load(item){
+  try{
+    const url=new URL(item.exam.file,location.href);url.searchParams.set('_v',Date.now());
+    const res=await fetch(url,{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
+    const html=await res.text();
+    const enabled=html.match(/\b(?:var|let|const)\s+ENABLE_SCHEDULE\s*=\s*(true|false)\b/);
+    const date=html.match(/\b(?:var|let|const)\s+EXAM_DATE\s*=\s*['"](\d{4}-\d{2}-\d{2})['"]/);
+    if(!enabled || (enabled[1]==='true'&&!date))throw Error('Thiếu cấu hình lịch');
+    item.config={enabled:enabled[1]==='true',date:date?date[1]:null};
+  }catch(err){item.config=null;console.warn(item.exam.file,err);}
+  render(item);
+}
+function refresh(){return Promise.all(cards.map(load));}
+refresh();
+setInterval(()=>cards.forEach(render),1000);
+setInterval(refresh,60000);
+</script>
+</body></html>
