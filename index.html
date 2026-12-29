@@ -28,6 +28,19 @@ h3{font-size:18px;margin:0;color:#1565c0}
 .btn[hidden],.disabled[hidden]{display:none}
 .status{font-weight:bold;font-size:14px;margin:6px 0 12px}
 .open{color:#16803c}.closed{color:#b91c1c}.waiting{color:#64748b}
+.admin-access{display:flex;justify-content:flex-end;margin:12px 0 0}
+.admin-toggle{border:1px solid #c8d9ea;background:white;color:#19334c;border-radius:8px;padding:8px 13px;font:inherit;font-size:14px;font-weight:bold;cursor:pointer}
+.admin-panel{margin-top:10px;background:white;border:1px solid #c8d9ea;border-radius:10px;padding:14px}
+.admin-panel[hidden],.preview[hidden]{display:none}
+.admin-panel h2{font-size:17px}
+.admin-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.admin-row input{flex:1;min-width:160px;padding:9px 10px;border:1px solid #a6bbcf;border-radius:7px;font:inherit}
+.admin-action{background:#1565c0;color:white;border:0;border-radius:7px;padding:9px 14px;font:inherit;font-weight:bold;cursor:pointer}
+.admin-action:disabled{opacity:.6;cursor:wait}
+#adminMessage{font-size:14px;margin:7px 0 0;color:#475569}
+.preview{margin-top:9px;text-align:center;text-decoration:none;border:1px solid #9b500f;color:#86420c;background:#fff4da;border-radius:8px;padding:9px;font-size:14px;font-weight:bold}
+.preview-note{font-size:13px;color:#9b500f;margin:8px 0 0}
+.preview-note[hidden]{display:none}
 footer{text-align:center;color:#64748b;font-size:14px}
 @media(max-width:480px){main{padding:12px}article{padding:14px}.subjects{grid-template-columns:1fr}}
 </style>
@@ -39,6 +52,22 @@ footer{text-align:center;color:#64748b;font-size:14px}
 <p>🎁 Tết Tây nhưng Ta có Quà</p>
 <p>MÔN TOÁN VÀ VẬT LÍ – KHỐI 12</p>
 </header>
+<div class="admin-access"><button type="button" class="admin-toggle" id="adminToggle" aria-controls="adminPanel" aria-expanded="false">🔐 Admin</button></div>
+<section class="admin-panel" id="adminPanel" hidden>
+  <h2>Chế độ giáo viên</h2>
+  <form id="adminForm" autocomplete="on">
+    <label for="adminPassword">Mật khẩu Admin</label>
+    <div class="admin-row">
+      <input id="adminPassword" name="password" type="password" placeholder="Nhập mật khẩu" autocomplete="current-password" required>
+      <button class="admin-action" id="adminLogin" type="submit">Đăng nhập</button>
+    </div>
+  </form>
+  <div id="adminActive" hidden>
+    <p>Đăng nhập thành công. Chọn nút “Xem / làm thử đề” dưới đề tương ứng.</p>
+    <button class="admin-toggle" type="button" id="adminLogout">Đăng xuất</button>
+  </div>
+  <p id="adminMessage" role="status"></p>
+</section>
 <div id="exams"></div>
 <footer>Chúc các em năm mới học tập thật tốt!</footer>
 </main>
@@ -62,6 +91,82 @@ const dayVN = () => new Intl.DateTimeFormat('sv-SE', {
 }).format(new Date());
 const formatDate = s => s.split('-').reverse().join('/');
 const root = document.getElementById('exams');
+// Dùng cùng Apps Script và phiên xác thực với các đề đã nâng cấp.
+const GAS_URL = "https://script.google.com/macros/s/AKfycbz-3knPbDHgpjziLrxXn8lyX9bSN_XqlhFPX5sr-hLu7lyMJ3oSlL8jd89eS1DvuwRIJA/exec";
+const ADMIN_SESSION_KEY = 'luyentaptettay:admin:v1';
+let adminToken = '';
+let adminVerified = false;
+let adminBusy = false;
+function storedToken(){
+  try{return sessionStorage.getItem(ADMIN_SESSION_KEY)||'';}catch(e){return '';}
+}
+function storeToken(token){
+  try{
+    if(token){sessionStorage.setItem(ADMIN_SESSION_KEY,token);return storedToken()===token;}
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);return true;
+  }catch(e){return false;}
+}
+async function adminRequest(action,fields){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const response=await fetch(GAS_URL,{
+      method:'POST',mode:'cors',credentials:'omit',redirect:'follow',cache:'no-store',
+      body:new URLSearchParams(Object.assign({action},fields)),signal:controller.signal
+    });
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const data=await response.json();
+    if(typeof data.ok!=='boolean')throw Error('Invalid response');
+    return data;
+  }finally{clearTimeout(timeout);}
+}
+function adminPanel(open){
+  document.getElementById('adminPanel').hidden=!open;
+  document.getElementById('adminToggle').setAttribute('aria-expanded',String(open));
+}
+function adminUI(message){
+  document.getElementById('adminForm').hidden=adminVerified;
+  document.getElementById('adminActive').hidden=!adminVerified;
+  document.getElementById('adminToggle').textContent=adminVerified?'🔓 Admin':'🔐 Admin';
+  document.getElementById('adminLogin').disabled=adminBusy;
+  document.getElementById('adminLogout').disabled=adminBusy;
+  if(message!==undefined)document.getElementById('adminMessage').textContent=message;
+  cards.forEach(renderPreview);
+}
+function clearAdmin(){
+  storeToken('');adminToken='';adminVerified=false;
+}
+async function verifyAdmin(){
+  if(adminBusy)return;
+  const token=storedToken();
+  if(!token){
+    if(adminVerified){clearAdmin();adminUI('Phiên Admin đã kết thúc.');}
+    return;
+  }
+  adminBusy=true;
+  try{
+    const result=await adminRequest('adminCheck',{adminToken:token});
+    if(result.ok && storedToken()===token){const restored=!adminVerified;adminToken=token;adminVerified=true;if(restored)adminPanel(true);adminUI('Phiên Admin đang hoạt động.');}
+    else{clearAdmin();adminUI('Phiên Admin đã hết hạn. Vui lòng đăng nhập lại.');}
+  }catch(e){
+    adminToken='';adminVerified=false;
+    adminUI('Không xác thực được Admin. Vui lòng kiểm tra mạng hoặc đăng nhập lại.');
+  }finally{adminBusy=false;adminUI();}
+}
+function renderPreview(day){
+  day.items.forEach(item=>{
+    const preview=item.box.querySelector('.preview');
+    const note=item.box.querySelector('.preview-note');
+    const canPreview=adminVerified && item.exists && item.adminSupported && item.adminEndpoint===GAS_URL;
+    preview.hidden=!canPreview;
+    note.hidden=!adminVerified || canPreview || !item.loaded;
+    if(!item.exists)note.textContent='Chưa có file đề để kiểm tra.';
+    else if(!item.adminSupported)note.textContent='Đề chưa có chế độ Admin. Cần nâng cấp HTML đề.';
+    else if(item.adminEndpoint!==GAS_URL)note.textContent='Đề dùng Apps Script khác; chưa thể dùng chung phiên Admin.';
+    else note.textContent='';
+  });
+}
+
 
 const cards = days.map(day => {
   const card = document.createElement('article');
@@ -71,12 +176,13 @@ const cards = days.map(day => {
   const items = day.exams.map(exam => {
     const box = document.createElement('section');
     box.className = 'subject '+exam.subject;
-    box.innerHTML = '<h3></h3><p class="meta"></p><p class="status" role="status">Đang kiểm tra...</p><a class="btn" hidden>Bắt đầu làm bài</a><div class="disabled">Đang kiểm tra...</div>';
+    box.innerHTML = '<h3></h3><p class="meta"></p><p class="status" role="status">Đang kiểm tra...</p><a class="btn" hidden>Bắt đầu làm bài</a><div class="disabled">Đang kiểm tra...</div><a class="preview" hidden>Xem / làm thử đề</a><p class="preview-note" hidden></p>';
     box.querySelector('h3').textContent = exam.title;
     box.querySelector('.meta').textContent = '⏱ '+exam.minutes+' phút · '+exam.count+' câu hỏi';
     box.querySelector('a').href = exam.file;
+    box.querySelector('.preview').href = exam.file+'?preview=1';
     subjects.appendChild(box);
-    return {exam,box,loaded:false,exists:false,config:null};
+    return {exam,box,loaded:false,exists:false,config:null,adminSupported:false,adminEndpoint:null};
   });
   root.appendChild(card);
   return {day,card,items};
@@ -122,6 +228,7 @@ function render(item){
     else if(today>config.date){setStatus(subject,false,'🔴 Đã hết hạn làm bài','Đã đóng đề','closed');}
     else{setStatus(subject,true,'🟢 Đang mở – Hạn nộp trước 00:00 ngày hôm sau','','open');}
   });
+  renderPreview(item);
 }
 
 async function load(subject){
@@ -132,9 +239,15 @@ async function load(subject){
     const html=await res.text();
     subject.exists=true;
     subject.config=readConfig(html);
+    subject.adminSupported=html.includes(ADMIN_SESSION_KEY) &&
+      /\bADMIN_PREVIEW\b/.test(html) && /['"]adminCheck['"]/.test(html);
+    const endpoint=html.match(/\b(?:var|let|const)\s+GAS_URL\s*=\s*['"]([^'"]+)['"]/);
+    subject.adminEndpoint=endpoint?endpoint[1]:null;
   }catch(err){
     subject.exists=false;
     subject.config=null;
+    subject.adminSupported=false;
+    subject.adminEndpoint=null;
     console.warn(subject.exam.file,err);
   }finally{
     subject.loaded=true;
@@ -146,7 +259,46 @@ async function refresh(){
     render(card);
   }));
 }
+document.getElementById('adminToggle').addEventListener('click',()=>{
+  const panel=document.getElementById('adminPanel');
+  adminPanel(panel.hidden);
+  if(!panel.hidden && !adminVerified)document.getElementById('adminPassword').focus();
+});
+document.getElementById('adminForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(adminBusy)return;
+  const input=document.getElementById('adminPassword');
+  const password=input.value;
+  if(!password)return;
+  adminBusy=true;
+  adminUI('Đang xác thực...');
+  try{
+    const result=await adminRequest('adminLogin',{password});
+    if(!result.ok || typeof result.token!=='string' || !result.token){
+      clearAdmin();adminUI(result.message||'Không đăng nhập được Admin.');return;
+    }
+    if(!storeToken(result.token)){
+      try{await adminRequest('adminLogout',{adminToken:result.token});}catch(e){}
+      clearAdmin();adminUI('Trình duyệt không cho lưu phiên. Vui lòng sử dụng một cửa sổ trình duyệt thông thường.');return;
+    }
+    adminToken=result.token;adminVerified=true;
+    adminUI('Đăng nhập thành công.');
+  }catch(e){
+    clearAdmin();adminUI('Không kết nối được Apps Script. Vui lòng kiểm tra mạng và bản triển khai.');
+  }finally{input.value='';adminBusy=false;adminUI();}
+});
+document.getElementById('adminLogout').addEventListener('click',async()=>{
+  if(adminBusy)return;
+  const token=storedToken();
+  clearAdmin();adminBusy=true;adminUI('Đang đăng xuất...');
+  try{if(token)await adminRequest('adminLogout',{adminToken:token});adminUI('Đã đăng xuất.');}
+  catch(e){adminUI('Đã khóa Admin trên trình duyệt. Không kết nối được máy chủ để thu hồi phiên.');}
+  finally{adminBusy=false;adminUI();}
+});
+
 refresh();
+verifyAdmin();
+setInterval(verifyAdmin,60000);
 setInterval(()=>cards.forEach(render),1000);
 // Kiểm tra lại lịch hàng phút; trình duyệt được phép xác thực bộ nhớ đệm để
 // hạn chế tải lại các file đề Vật lí có dung lượng lớn.
